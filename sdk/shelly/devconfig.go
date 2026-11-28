@@ -35,7 +35,8 @@ func (t *Client) Call(ctx context.Context, method string, params any) (json.RawM
 }
 
 // GetDeviceConfig returns the running config in the device's own shape (Shelly.GetConfig),
-// plus devconfig.AuthKey with {"enable": <auth enabled>}.
+// plus devconfig.AuthKey with {"enable": <auth enabled>} and devconfig.ScriptsKey with every
+// script by name.
 func (t *Client) GetDeviceConfig(ctx context.Context) (devconfig.Config, error) {
 	raw, err := t.Call(ctx, Component+".GetConfig", nil)
 	if err != nil {
@@ -51,6 +52,12 @@ func (t *Client) GetDeviceConfig(ctx context.Context) (devconfig.Config, error) 
 		return nil, err
 	}
 	config[devconfig.AuthKey] = map[string]any{"enable": deviceInfo.AuthEnabled}
+
+	scripts, err := t.getScripts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	config[devconfig.ScriptsKey] = scripts
 	return config, nil
 }
 
@@ -88,6 +95,12 @@ func (t *Client) ApplyDeviceConfig(ctx context.Context, desired devconfig.Config
 	for _, key := range devconfig.ApplyOrder(keys) {
 		if key == devconfig.AuthKey {
 			if err := t.SetAuth(ctx, desired[key], password); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if key == devconfig.ScriptsKey {
+			if err := t.setScripts(ctx, desired[key]); err != nil {
 				return nil, err
 			}
 			continue

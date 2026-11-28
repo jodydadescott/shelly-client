@@ -3,7 +3,8 @@
 //
 // A Config maps a component key, exactly as Shelly.GetConfig returns it ("sys", "wifi",
 // "switch:0", "cover:0", ...), to that component's config object. The extra key "auth" holds
-// {"enable": bool}; it is not part of Shelly.GetConfig and is applied with Shelly.SetAuth.
+// {"enable": bool}; it is not part of Shelly.GetConfig and is applied with Shelly.SetAuth. The
+// extra key "scripts" holds scripts by name (see ScriptsKey).
 package devconfig
 
 import (
@@ -87,7 +88,13 @@ func Compare(running, desired Config) (*Result, error) {
 			return nil, fmt.Errorf("device has no component %q", key)
 		}
 		before := len(r.Drift)
-		compareValue(key, rv, desired[key], r)
+		if key == ScriptsKey {
+			if err := compareScripts(rv, desired[key], r); err != nil {
+				return nil, err
+			}
+		} else {
+			compareValue(key, rv, desired[key], r)
+		}
 		if len(r.Drift) > before {
 			r.Changed = append(r.Changed, key)
 		}

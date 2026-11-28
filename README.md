@@ -30,6 +30,26 @@ shelly:
 
 `shelly-client config get` prints a device's running config in this shape, as a starting point.
 
+### Scripts
+
+`scripts` maps a script name to `{enable, code}`. Scripts are matched by name: a missing one is
+created, its code is replaced when it differs (stopping and restarting it), and an enabled script
+that isn't running is started. Scripts on the device that the config doesn't name are left alone.
+Drift lines show code as a short hash. To run the same script on several devices, define it once
+with a YAML anchor and alias it. Because `${NAME}` is expanded anywhere in the file, script code
+can't use JavaScript template literals.
+
+```yaml
+    shelly1g3-aabbccddeeff:
+      scripts:
+        porch-sync: &porch-sync
+          enable: true
+          code: |
+            MQTT.subscribe("sync/porch", function (topic, message) { ... });
+    shelly1g3-112233445566:
+      scripts: {porch-sync: *porch-sync}
+```
+
 ## Commands
 
 - `config compare`: prints `~ path: running -> desired` for each difference and `? path` for keys
