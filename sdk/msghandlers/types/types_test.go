@@ -58,15 +58,15 @@ func TestRequestAuthKey(t *testing.T) {
 	}
 }
 
-// Firmware 2.x sends the nonce as an opaque string. It is hashed as its contents and sent back as a
-// string; a 1.x number is sent back as a number.
+// Firmware 2.x sends the nonce as an opaque string and no nc. The nonce is hashed as its contents and
+// sent back as a string, a 1.x number as a number; a missing nc counts as 1.
 func TestNonceForms(t *testing.T) {
 	for _, tc := range []struct {
 		msg, text string
 		isString  bool
 	}{
 		{`{"auth_type":"digest","nonce":1795982701,"nc":1,"realm":"r","algorithm":"SHA-256"}`, "1795982701", false},
-		{`{"auth_type":"digest","nonce":"22gUGJ4vYYx9kwxr2Lp813PDDTjl/hTrE8zP5Tr4Djw=","nc":1,"realm":"r","algorithm":"SHA-256"}`,
+		{`{"auth_type":"digest","nonce":"22gUGJ4vYYx9kwxr2Lp813PDDTjl/hTrE8zP5Tr4Djw=","realm":"r","algorithm":"SHA-256"}`,
 			"22gUGJ4vYYx9kwxr2Lp813PDDTjl/hTrE8zP5Tr4Djw=", true},
 	} {
 		req := &AuthRequest{}
