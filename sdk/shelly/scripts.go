@@ -3,10 +3,13 @@ package shelly
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jodydadescott/shelly-client/sdk/devconfig"
+	msg_types "github.com/jodydadescott/shelly-client/sdk/msghandlers/types"
 )
 
 // putCodeChunk is the most code sent in one Script.PutCode call.
@@ -33,10 +36,16 @@ func (t *Client) listScripts(ctx context.Context) ([]scriptInfo, error) {
 	return res.Scripts, nil
 }
 
+// getScriptCode returns a script's code. A script that has never been given code has no file on
+// some firmware (Script.GetCode fails with -113 "Failed to open file"); its code is empty.
 func (t *Client) getScriptCode(ctx context.Context, id int) (string, error) {
 	var code []byte
 	for {
 		raw, err := t.Call(ctx, "Script.GetCode", map[string]any{"id": id, "offset": len(code)})
+		var rpcErr *msg_types.Error
+		if len(code) == 0 && errors.As(err, &rpcErr) && rpcErr.Code == -113 && strings.Contains(rpcErr.Message, "Failed to open file") {
+			return "", nil
+		}
 		if err != nil {
 			return "", err
 		}
@@ -106,9 +115,12 @@ func (t *Client) setScripts(ctx context.Context, desired any) error {
 			s.Name = name
 		}
 
-		code, err := t.getScriptCode(ctx, s.ID)
-		if err != nil {
-			return err
+		// A script created just now has no code yet.
+		code := ""
+		if ok {
+			if code, err = t.getScriptCode(ctx, s.ID); err != nil {
+				return err
+			}
 		}
 		if code != w.Code {
 			if s.Running {
