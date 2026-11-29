@@ -86,7 +86,12 @@ func (t *AuthRequest) ToAuthResponse() (*AuthResponse, error) {
 		return nil, fmt.Errorf("attribute 'Nonce' empty")
 	}
 
-	if t.NonceCount <= 0 {
+	// Firmware 2.x leaves nc out of the challenge; a nonce's first use is count 1 (RFC 7616).
+	nc := t.NonceCount
+	if nc == 0 {
+		nc = 1
+	}
+	if nc < 0 {
 		return nil, fmt.Errorf("attribute 'NonceCount' not valid")
 	}
 
@@ -121,7 +126,7 @@ func (t *AuthRequest) ToAuthResponse() (*AuthResponse, error) {
 	case "SHA-256":
 		ha1 := getSHA256(t.Username + ":" + t.Realm + ":" + t.Password)
 		// ha2 := getSHA256("dummy_method:dummy_uri")
-		auth.Response = getSHA256(fmt.Sprintf("%s:%s:%d:%d:%s:%s", ha1, t.Nonce.Text(), t.NonceCount, cnonce, "auth", dummyHA2))
+		auth.Response = getSHA256(fmt.Sprintf("%s:%s:%d:%d:%s:%s", ha1, t.Nonce.Text(), nc, cnonce, "auth", dummyHA2))
 
 	default:
 		return nil, fmt.Errorf("algorithm %s not supported", auth.Algorithm)
