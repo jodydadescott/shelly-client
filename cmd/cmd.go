@@ -475,7 +475,7 @@ func NewCmd() *Cmd {
 				return fmt.Errorf("one or more hostnames required")
 			}
 
-			stage := "beta"
+			stage := "stable"
 			action := fmt.Sprintf("update to %s", stage)
 
 			params := &ShellyUpdateConfig{
@@ -484,14 +484,24 @@ func NewCmd() *Cmd {
 
 			do := func(ctx context.Context, hostname string, client *ShellyClient, deviceInfo *ShellyDeviceInfo, deviceStatus *ShellyStatus) error {
 
-				err := client.Update(ctx, params)
+				version, err := availableVersion(ctx, client, stage)
+				if err != nil {
+					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] failed with error %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, err.Error()))
+					return err
+				}
+				if version == "" {
+					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] no %s update available", hostname, *deviceInfo.ID, *deviceInfo.App, action, stage))
+					return nil
+				}
+
+				err = client.Update(ctx, params)
 
 				if err != nil {
 					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] failed with error %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, err.Error()))
 					return err
 				}
 
-				t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] completed", hostname, *deviceInfo.ID, action, *deviceInfo.App))
+				t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] started %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, version))
 				return nil
 			}
 
@@ -501,7 +511,7 @@ func NewCmd() *Cmd {
 
 	updateBetaFirmwareCmd := &cobra.Command{
 		Use:   "update-beta",
-		Short: "Updates devices(s) firmware to latest stable",
+		Short: "Updates devices(s) firmware to latest beta",
 		RunE: func(cmd *cobra.Command, args []string) error {
 
 			ctx, cancel := t.GetCTX()
@@ -525,14 +535,24 @@ func NewCmd() *Cmd {
 
 			do := func(ctx context.Context, hostname string, client *ShellyClient, deviceInfo *ShellyDeviceInfo, deviceStatus *ShellyStatus) error {
 
-				err := client.Update(ctx, params)
+				version, err := availableVersion(ctx, client, stage)
+				if err != nil {
+					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] failed with error %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, err.Error()))
+					return err
+				}
+				if version == "" {
+					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] no %s update available", hostname, *deviceInfo.ID, *deviceInfo.App, action, stage))
+					return nil
+				}
+
+				err = client.Update(ctx, params)
 
 				if err != nil {
 					t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] failed with error %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, err.Error()))
 					return err
 				}
 
-				t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] completed", hostname, *deviceInfo.ID, action, *deviceInfo.App))
+				t.WriteStderr(fmt.Sprintf("hostname %s, deviceID %s, deviceApp %s: [%s] started %s", hostname, *deviceInfo.ID, *deviceInfo.App, action, version))
 				return nil
 			}
 
@@ -1682,4 +1702,24 @@ func ExampleConfig() *Config {
 		Mqtt:    mqtt.ExampleConfig(),
 		OpenHAB: openhab.ExampleConfig(),
 	}
+}
+
+// availableVersion returns the version of the stage ("stable" or "beta") update the device offers,
+// or "" if it offers none.
+func availableVersion(ctx context.Context, client *ShellyClient, stage string) (string, error) {
+	report, err := client.CheckForUpdate(ctx)
+	if err != nil {
+		return "", err
+	}
+	if report.AvailableUpdates == nil {
+		return "", nil
+	}
+	fw := report.AvailableUpdates.Stable
+	if stage == "beta" {
+		fw = report.AvailableUpdates.Beta
+	}
+	if fw == nil || fw.Version == nil {
+		return "", nil
+	}
+	return *fw.Version, nil
 }
